@@ -185,3 +185,47 @@ describe('app keyboard shortcuts', () => {
     await waitFor(() => expect(screen.getByTestId('current-op')).toHaveTextContent('K'))
   })
 })
+
+describe('hole synthesis tab', () => {
+  it('题目示例给出 K YO D YO D K K K，两路都已证最优并可插入', async () => {
+    const user = userEvent.setup()
+    await bootApp()
+    await user.click(screen.getByTestId('tab-synthesize'))
+    // default form is the N=8, holes 1/3, distance 1 example
+    expect(screen.getByTestId('solver-candidates-status')).toHaveTextContent('已证最优')
+    expect(screen.getByTestId('solver-window-status')).toHaveTextContent('已证最优')
+    expect(screen.getByTestId('op-sequence')).toHaveTextContent('K、YO、D、YO、D、K、K、K')
+    expect(screen.getByTestId('insert-row')).toBeEnabled()
+  })
+
+  it('密集孔与分散孔都能求解；改变孔位后旧结果失效需重新确认', async () => {
+    const user = userEvent.setup()
+    await bootApp()
+    await user.click(screen.getByTestId('tab-synthesize'))
+    await user.click(screen.getByTestId('preset-dense'))
+    expect(screen.getByTestId('solver-window-status')).toHaveTextContent('已证最优')
+    // insert the generated row, then edit the holes -> stale banner appears
+    await user.click(screen.getByTestId('insert-row'))
+    // back to editor tab after insert
+    await waitFor(() => expect(screen.getByTestId('tab-edit')).toHaveAttribute('aria-selected', 'true'))
+    await user.click(screen.getByTestId('tab-synthesize'))
+    const holesInput = screen.getByTestId('hf-holes')
+    await user.clear(holesInput)
+    await user.type(holesInput, '2, 4')
+    await waitFor(() => expect(screen.getByTestId('stale-result')).toBeInTheDocument())
+    expect(screen.getByTestId('insert-row')).toBeDisabled()
+  })
+
+  it('预算耗尽只显示候选与未证最优，不能自动插入', async () => {
+    const user = userEvent.setup()
+    await bootApp()
+    await user.click(screen.getByTestId('tab-synthesize'))
+    await user.click(screen.getByTestId('preset-dense'))
+    await user.click(screen.getByTestId('toggle-budget-demo'))
+    expect(screen.getByTestId('solver-candidates-status')).toHaveTextContent('预算耗尽')
+    expect(screen.getByTestId('solver-window-status')).toHaveTextContent('已证最优')
+    // candidates gave up but the window DP still proves optimum, so insertion of
+    // the proven answer stays available; what is blocked is the unproven path.
+    expect(screen.getByTestId('solver-candidates')).toHaveTextContent('未证明最优')
+  })
+})

@@ -1088,6 +1088,73 @@ h4 {
   padding: 1px 5px;
 }
 
+/* ---------- hole synthesis ---------- */
+.solver-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px;
+}
+
+@media (max-width: 820px) {
+  .solver-grid {
+    grid-template-columns: 1fr;
+  }
+}
+
+.solver-card {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--panel-2);
+  overflow: hidden;
+  display: flex;
+  flex-direction: column;
+}
+
+.solver-card-head {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 12px;
+  border-bottom: 1px solid var(--line);
+  background: var(--panel);
+}
+
+.solver-card-head strong {
+  font-size: 13px;
+}
+
+.solver-card-head .badge {
+  margin-left: auto;
+}
+
+.solver-card-body {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 11px 12px;
+}
+
+.solver-metrics {
+  display: flex;
+  gap: 16px;
+  font-size: 12px;
+  color: var(--ink-soft);
+}
+
+.solver-metrics b {
+  font-family: var(--mono);
+}
+
+.badge-warn {
+  background: var(--gold-soft);
+  color: #8a6524;
+}
+
+.op-table tr.is-chosen td {
+  background: color-mix(in srgb, var(--ok-soft) 70%, transparent);
+  font-weight: 600;
+}
+
 /* ---------- locator ---------- */
 .locator-head {
   display: flex;

@@ -21,8 +21,14 @@ import { ChartPreview } from './components/ChartPreview'
 import { Workbench } from './components/Workbench'
 import { Library } from './components/Library'
 import { StitchGlyph } from './components/StitchGlyph'
+import { HoleComposer, type HoleFillFormValues } from './components/HoleComposer'
+import {
+  appendGeneratedRow,
+  buildGeneratedPattern,
+  type HoleFillResult,
+} from './domain/holeFill'
 
-type Tab = 'edit' | 'preview' | 'knit' | 'library'
+type Tab = 'edit' | 'preview' | 'knit' | 'library' | 'synthesize'
 
 interface ToastState {
   message: string
@@ -44,6 +50,16 @@ export default function App() {
   const [previewRow, setPreviewRow] = useState(0)
   const [toast, setToast] = useState<ToastState | null>(null)
   const [booted, setBooted] = useState(false)
+  const [holeForm, setHoleForm] = useState<HoleFillFormValues>({
+    oldCount: 8,
+    holes: [1, 3],
+    protectedStitches: [],
+    maxDistance: 1,
+  })
+  // Signature of the inputs whose result was last confirmed. When the live form
+  // drifts away from it, the confirmed result is stale and must be re-confirmed.
+  const [confirmedSignature, setConfirmedSignature] = useState<string | null>(null)
+  const [showBudgetDemo, setShowBudgetDemo] = useState(false)
   const toastTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const saveTimer = useRef<ReturnType<typeof setTimeout> | null>(null)
   const sessionRef = useRef<KnitSession | null>(null)
@@ -238,6 +254,60 @@ export default function App() {
     [notify, sessions],
   )
 
+  const holeSignature = useMemo(
+    () =>
+      JSON.stringify({
+        oldCount: holeForm.oldCount,
+        holes: [...holeForm.holes].sort((a, b) => a - b),
+        protectedStitches: [...holeForm.protectedStitches].sort((a, b) => a - b),
+        maxDistance: holeForm.maxDistance,
+      }),
+    [holeForm],
+  )
+  const holeInvalidated = confirmedSignature !== null && confirmedSignature !== holeSignature
+
+  const insertGeneratedRow = useCallback(
+    async (result: HoleFillResult) => {
+      if (!result.best?.proven) {
+        notify('只有已证最优的完整合法结果才能插入草稿', 'error')
+        return
+      }
+      if (!draft) {
+        notify('先打开或新建一个花样，再插入生成的行', 'error')
+        return
+      }
+      const next = appendGeneratedRow(draft, result.best.ops)
+      updateDraft(next)
+      setConfirmedSignature(holeSignature)
+      await persistDraft(next, { quiet: true })
+      setPreviewRow(next.rows.length - 1)
+      notify(`已将 ${next.rows.length - 1} 个操作作为新行插入草稿（第 ${next.rows.length} 行）`)
+      setTab('edit')
+    },
+    [draft, holeSignature, notify, persistDraft, updateDraft],
+  )
+
+  const insertAsNewPattern = useCallback(
+    async (result: HoleFillResult) => {
+      if (!result.best?.proven) {
+        notify('只有已证最优的完整合法结果才能另存为新花样', 'error')
+        return
+      }
+      const pattern = buildGeneratedPattern(result.best.ops)
+      await savePattern(pattern)
+      setPatterns((prev) => [pattern, ...prev.filter((p) => p.id !== pattern.id)])
+      setCurrentId(pattern.id)
+      setDraft(clonePattern(pattern))
+      setDirty(false)
+      setPreviewRow(0)
+      setConfirmedSignature(holeSignature)
+      await writeMeta(LAST_PATTERN_KEY, pattern.id)
+      notify(`已用生成的行新建花样「${pattern.name}」`)
+      setTab('edit')
+    },
+    [holeSignature, notify],
+  )
+
   const knitView = useMemo(() => {
     if (!session) return null
     try {
@@ -262,6 +332,7 @@ export default function App() {
   const tabs: Array<{ id: Tab; label: string; hint?: string }> = [
     { id: 'edit', label: '编辑花样' },
     { id: 'preview', label: '图解预览' },
+    { id: 'synthesize', label: '镂空合成' },
     { id: 'knit', label: '逐针跟织', hint: session ? '●' : undefined },
     { id: 'library', label: '本地库' },
   ]
@@ -426,6 +497,21 @@ export default function App() {
             analysis={analysis.rows}
             selectedRow={Math.min(previewRow, Math.max(0, analysis.rows.length - 1))}
             onSelectRow={setPreviewRow}
+          />
+        ) : null}
+
+        {tab === 'synthesize' ? (
+          <HoleComposer
+            values={holeForm}
+            onChange={setHoleForm}
+            invalidated={holeInvalidated}
+            staleReason={confirmedSignature !== null ? '孔位/保护针/距离与上次确认时不同' : null}
+            onInsert={(result) => void insertGeneratedRow(result)}
+            onInsertNew={(result) => void insertAsNewPattern(result)}
+            canInsertNew={Boolean(draft)}
+            budget={showBudgetDemo ? 60 : undefined}
+            budgetDemo={showBudgetDemo}
+            onToggleBudgetDemo={() => setShowBudgetDemo((v) => !v)}
           />
         ) : null}
 
